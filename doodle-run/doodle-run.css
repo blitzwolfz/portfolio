@@ -85,7 +85,7 @@ figcaption{font-size:16px;color:var(--pencil);margin-top:14px;line-height:1.5}
 .actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:28px}
 .button{display:inline-block;border:2px solid var(--biro);border-radius:5px 9px 6px 4px;background:var(--paper);padding:7px 26px;text-decoration:none;font-size:19px}
 .button:hover,.button:focus-visible{background:var(--biro);color:var(--paper)}
-.release{font-size:16px;color:var(--pencil);margin:0}
+.release{font-size:16px;color:var(--pencil);margin:16px 0 0}
 
 /* the end of the page */
 .foot{padding-top:16px}
