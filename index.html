@@ -1727,10 +1727,22 @@
       transform: rotate(4deg);
     }
     .entry:nth-of-type(even) .entry-doodle { transform: rotate(-4deg); }
+    .entry-doodle.crest { width: 104px; text-align: center; }
+    .entry-doodle.crest svg { width: 78px; margin-inline: auto; }
+    .entry-doodle.crest p {
+      font-size: .9rem;
+      font-weight: 700;
+      line-height: 1.1;
+      margin-top: .3rem;
+      transform: rotate(-5deg);
+    }
     .entry-doodle svg { display: block; width: 100%; height: auto; overflow: visible; }
     body:has(#edoodle:checked) .entry { display: flow-root; }
     @media (max-width: 30rem) {
       .entry-doodle { width: 60px; margin-left: .75rem; }
+      .entry-doodle.crest { width: 92px; margin-left: .75rem; }
+      body:has(#edoodle:checked) .when { white-space: normal; }
+      .entry-doodle.crest svg { width: 60px; }
     }
 
     /* a little wiggle when you poke one */
@@ -2406,7 +2418,7 @@
         <div>
 
           <article class="entry">
-            <figure class="fdd entry-doodle" aria-hidden="true">
+            <figure class="fdd entry-doodle crest" aria-hidden="true">
               <!-- a doodle of the Guelph crest: book, astrolabe, cornucopia, gryphon on top -->
               <svg viewBox="10 0 86 120" fill="none" stroke="#111111" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
                 <!-- gryphon: lion tail and body, eagle wing and head, one claw up -->
@@ -2434,6 +2446,7 @@
                 <circle cx="34" cy="80" r="3.5" fill="#22B14C" stroke-width="2" />
                 <circle cx="41" cy="76" r="3" fill="#FF7F27" stroke-width="2" />
               </svg>
+              <p>not the real logo. i'm not allowed to use that one.</p>
             </figure>
             <div class="entry-head">
               <h3>University of Guelph</h3>
