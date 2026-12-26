@@ -1,0 +1,15 @@
+[package]
+name = "galaxy-engine"
+version = "0.1.0"
+edition = "2021"
+description = "From-scratch Llama-2 (stories260K) inference engine with WebAssembly SIMD and full activation/attention introspection"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07091a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Galaxy">
+  <title>Galaxy</title>
+  <meta name="description" content="Every star is a real number inside a small AI running in your browser. Zoom into its star systems and watch it write a story word by word.">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://samq.ca/galaxy/">
+  <meta property="og:title" content="Galaxy">
+  <meta property="og:description" content="Every star is a real number inside a small AI running in your browser. Zoom into its star systems and watch it write word by word.">
+  <meta property="og:image" content="https://samq.ca/galaxy/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A pixel-art spiral galaxy where every star is a real number inside a small AI">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Galaxy">
+  <meta name="twitter:description" content="Every star is a real number inside a small AI running in your browser. Zoom into its star systems and watch it write word by word.">
+  <meta name="twitter:image" content="https://samq.ca/galaxy/assets/og-preview.png">
+
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./galaxy.css">
+</head>
+<body>
+  <a href="#story-region" class="skip-link">Skip to story</a>
+
+  <div id="app" class="app" data-idle="false" data-high-contrast="false" data-calm="false">
+    <!-- Full-bleed WebGPU pixel-art canvas -->
+    <canvas
+      id="galaxy-canvas"
+      class="galaxy-canvas"
+      role="application"
+      tabindex="0"
+      aria-label="Interactive 3D galaxy of 260,032 numbers inside a small AI. Use arrow keys to turn, plus or minus to zoom in, F to follow along, or B to toggle a black hole."
+    ></canvas>
+
+    <!-- Single condensing word glide overlay (no cluttered rim labels!) -->
+    <div id="fx-layer" class="fx-layer" aria-hidden="true">
+      <div id="condensing-word" class="condensing-word"></div>
+    </div>
+
+    <!-- Polite Screen Reader announcer for story phrases, active neuron, attention & black hole -->
+    <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Minimal top bar: quiet breadcrumb left, 5 bare pixel icons right -->
+    <header class="top-bar chrome-fade">
+      <div class="breadcrumb">
+        <button id="btn-home" class="brand-btn" type="button" title="Return to full galaxy (C)">Galaxy</button>
+        <span id="crumb-sep" class="crumb-sep" aria-hidden="true" hidden>/</span>
+        <span id="crumb-system" class="crumb-system" hidden></span>
+        <span id="follow-badge" class="follow-badge" hidden>following</span>
+        <span id="bh-counter" class="bh-counter" hidden></span>
+      </div>
+
+      <nav class="controls" aria-label="Galaxy controls">
+        <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause" aria-pressed="false" title="Pause (Space)">
+          <svg class="ico ico-pause" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="4" y="3" width="2" height="10"></rect>
+            <rect x="10" y="3" width="2" height="10"></rect>
+          </svg>
+          <svg class="ico ico-play" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true" hidden>
+            <rect x="4" y="3" width="2" height="10"></rect>
+            <rect x="6" y="4" width="2" height="8"></rect>
+            <rect x="8" y="5" width="2" height="6"></rect>
+            <rect x="10" y="6" width="2" height="4"></rect>
+            <rect x="12" y="7" width="1" height="2"></rect>
+          </svg>
+        </button>
+        <button id="btn-restart" class="icon-btn" type="button" aria-label="Restart story" title="Restart (R)">
+          <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="5" y="3" width="6" height="2"></rect>
+            <rect x="11" y="5" width="2" height="2"></rect>
+            <rect x="3" y="5" width="2" height="6"></rect>
+            <rect x="5" y="11" width="6" height="2"></rect>
+            <rect x="11" y="9" width="2" height="2"></rect>
+            <rect x="2" y="9" width="5" height="2"></rect>
+          </svg>
+        </button>
+        <button id="btn-recenter" class="icon-btn" type="button" aria-label="Recenter view" title="Recenter (C)">
+          <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="7" y="2" width="2" height="3"></rect>
+            <rect x="7" y="11" width="2" height="3"></rect>
+            <rect x="2" y="7" width="3" height="2"></rect>
+            <rect x="11" y="7" width="3" height="2"></rect>
+            <rect x="7" y="7" width="2" height="2"></rect>
+          </svg>
+        </button>
+        <button id="btn-share" class="icon-btn" type="button" aria-label="Share Galaxy" title="Share">
+          <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="7" y="2" width="2" height="8"></rect>
+            <rect x="5" y="4" width="2" height="2"></rect>
+            <rect x="9" y="4" width="2" height="2"></rect>
+            <rect x="3" y="9" width="2" height="4"></rect>
+            <rect x="11" y="9" width="2" height="4"></rect>
+            <rect x="3" y="12" width="10" height="2"></rect>
+          </svg>
+        </button>
+        <button
+          id="btn-menu"
+          class="icon-btn"
+          type="button"
+          aria-label="Options"
+          aria-expanded="false"
+          aria-controls="tools-menu"
+          title="Options"
+        >
+          <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="4" width="12" height="2"></rect>
+            <rect x="2" y="7" width="12" height="2"></rect>
+            <rect x="2" y="10" width="12" height="2"></rect>
+          </svg>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Quiet collapsible Explore & Accessibility popover -->
+    <aside id="tools-menu" class="tools-menu" role="dialog" aria-label="Options" hidden>
+      <div class="tools-head">
+        <span class="tools-title">Options</span>
+        <button id="tools-close" class="tools-close" type="button" aria-label="Close options">×</button>
+      </div>
+
+      <div class="tools-group">
+        <button id="opt-follow" class="tool-row" type="button" role="switch" aria-checked="false">
+          <span class="tool-label">
+            <span>Follow along</span>
+            <span class="tool-sub">Jump to the most active neuron <kbd>F</kbd></span>
+          </span>
+          <span class="switch-dot" aria-hidden="true"></span>
+        </button>
+
+        <div class="speed-row">
+          <span class="tool-label">
+            <span>Speed</span>
+            <span class="tool-sub">How fast words appear <kbd>,</kbd> <kbd>.</kbd></span>
+          </span>
+          <div class="speed-btns" role="group" aria-label="Speed">
+            <button class="speed-btn" type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
+            <button class="speed-btn" type="button" data-speed="1" aria-pressed="true">1×</button>
+            <button class="speed-btn" type="button" data-speed="2" aria-pressed="false">2×</button>
+            <button class="speed-btn" type="button" data-speed="4" aria-pressed="false">4×</button>
+          </div>
+        </div>
+
+        <div class="tool-row-wrap">
+          <button id="opt-blackhole" class="tool-row" type="button" role="switch" aria-checked="false">
+            <span class="tool-label">
+              <span>Black hole</span>
+              <span class="tool-sub">Turn off nearby stars without holding <kbd>B</kbd></span>
+            </span>
+            <span class="switch-dot" aria-hidden="true"></span>
+          </button>
+          <div id="bh-size-row" class="bh-size-row" hidden>
+            <span class="tool-sub">Size</span>
+            <div class="bh-size-btns">
+              <button id="btn-bh-smaller" class="mini-btn" type="button" aria-label="Smaller black hole">−</button>
+              <button id="btn-bh-larger" class="mini-btn" type="button" aria-label="Bigger black hole">+</button>
+            </div>
+          </div>
+        </div>
+
+        <button id="opt-calm" class="tool-row" type="button" role="switch" aria-checked="false">
+          <span class="tool-label">
+            <span>Less motion</span>
+            <span class="tool-sub">Turn off flashes and fast spin <kbd>M</kbd></span>
+          </span>
+          <span class="switch-dot" aria-hidden="true"></span>
+        </button>
+
+        <button id="opt-contrast" class="tool-row" type="button" role="switch" aria-checked="false">
+          <span class="tool-label">
+            <span>High contrast</span>
+            <span class="tool-sub">Brighter text and +/− star shapes <kbd>H</kbd></span>
+          </span>
+          <span class="switch-dot" aria-hidden="true"></span>
+        </button>
+
+        <button id="opt-narrate" class="tool-row" type="button" role="switch" aria-checked="true">
+          <span class="tool-label">
+            <span>Read aloud</span>
+            <span class="tool-sub">Screen reader updates for the story <kbd>V</kbd></span>
+          </span>
+          <span class="switch-dot" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="tools-keys" aria-label="Keyboard shortcuts">
+        <div class="key-item"><kbd>Arrows</kbd><span>Turn</span></div>
+        <div class="key-item"><kbd>+</kbd> <kbd>−</kbd><span>Zoom</span></div>
+        <div class="key-item"><kbd>[</kbd> <kbd>]</kbd><span>Prev / next</span></div>
+        <div class="key-item"><kbd>,</kbd> <kbd>.</kbd><span>Speed</span></div>
+        <div class="key-item"><kbd>Space</kbd><span>Pause</span></div>
+        <div class="key-item"><kbd>R</kbd><span>Restart</span></div>
+        <div class="key-item"><kbd>C</kbd><span>Reset view</span></div>
+        <div class="key-item"><kbd>Esc</kbd><span>Close</span></div>
+      </div>
+    </aside>
+
+    <!-- Single faint contextual hint (hidden whenever inspector or menu is open) -->
+    <p id="hint-line" class="hint-line" aria-hidden="true" hidden></p>
+
+    <!-- Bare desktop hover value readout -->
+    <div id="hover-tip" class="hover-tip" aria-hidden="true" hidden>
+      <span id="hover-val" class="hover-val"></span>
+      <span id="hover-tag" class="hover-tag"></span>
+    </div>
+
+    <!-- Ultra-minimal boxless hairline marginalia (expands full note only on tap/click of Details) -->
+    <aside id="inspector" class="inspector" role="region" aria-label="Star and neuron readout" hidden>
+      <div class="inspector-top">
+        <h2 id="insp-title" class="insp-title"></h2>
+        <button id="insp-close" class="insp-close" type="button" aria-label="Close readout" title="Close (Esc)">×</button>
+      </div>
+      <p id="insp-value" class="insp-value"></p>
+      <div id="insp-meter-wrap" class="insp-meter-wrap" hidden>
+        <div class="insp-meter-track" aria-hidden="true"><div id="insp-meter-fill" class="insp-meter-fill"></div></div>
+        <span id="insp-live" class="insp-live"></span>
+      </div>
+
+      <!-- Collapsible plain-English note & attended-word summary (keeps inside-neuron view clutter-free!) -->
+      <div id="insp-details" class="insp-details" hidden>
+        <p id="insp-role" class="insp-role"></p>
+        <p id="insp-context" class="insp-context" hidden></p>
+      </div>
+
+      <div class="insp-actions">
+        <button id="btn-prev-sys" class="text-action" type="button" title="Previous active neuron ([)" hidden>‹ Prev</button>
+        <button id="btn-next-sys" class="text-action" type="button" title="Next active neuron (])" hidden>Next ›</button>
+        <button id="btn-word-neuron" class="text-action" type="button" hidden>Top neuron →</button>
+        <button id="btn-explore" class="text-action" type="button" hidden>Zoom in →</button>
+        <button id="btn-details" class="text-action text-action-muted" type="button" aria-expanded="false" aria-controls="insp-details">Details</button>
+        <button id="btn-exit-system" class="text-action" type="button" hidden>← Back</button>
+      </div>
+    </aside>
+
+    <!-- Minimal transient confirmation -->
+    <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+
+    <main id="story-region" class="bottom-dock">
+      <div class="dock-column">
+        <div id="story-wrap" class="story-wrap" hidden>
+          <div id="story-text" class="story-text" aria-label="Story so far. Select any word to see its star system."></div>
+        </div>
+
+        <form id="prompt-form" class="prompt-form" autocomplete="off">
+          <label for="prompt-input" class="sr-only">Start a story</label>
+          <input
+            id="prompt-input"
+            class="prompt-input"
+            type="text"
+            value="Once upon a time"
+            placeholder="Start a story…"
+            enterkeyhint="go"
+            spellcheck="false"
+            autocapitalize="sentences"
+            maxlength="240"
+          >
+          <button id="btn-go" class="go-btn" type="submit" aria-label="Start" title="Start (Enter)">→</button>
+        </form>
+
+        <p id="tagline" class="tagline">Every star is a real number inside this AI</p>
+      </div>
+    </main>
+
+    <!-- Friendly fallback when WebGPU is unavailable -->
+    <section id="fallback-screen" class="fallback-screen" hidden aria-live="assertive">
+      <div class="fallback-inner">
+        <img src="./assets/icon.svg" alt="" width="48" height="48">
+        <h1>Galaxy needs WebGPU</h1>
+        <p id="fallback-reason">
+          Galaxy draws all 260,032 numbers inside this AI directly on your graphics card, which needs WebGPU.
+        </p>
+        <p class="fallback-note">
+          Try opening this page in a recent version of Safari, Chrome, Edge, or Firefox.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
