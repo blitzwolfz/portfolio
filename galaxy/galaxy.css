@@ -292,7 +292,8 @@ body {
 }
 
 @media (max-width: 720px) {
-  .app[data-menu-open="true"] .inspector {
+  .app[data-menu-open="true"] .inspector,
+  .app[data-menu-open="true"] .tour-card {
     opacity: 0;
     pointer-events: none;
   }
@@ -380,6 +381,16 @@ body {
   font-size: 11px;
   color: var(--ink-muted);
   line-height: 1.35;
+}
+
+.tool-arrow {
+  flex: none;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.tool-row:hover .tool-arrow {
+  color: var(--warm);
 }
 
 .tool-sub kbd,
@@ -593,6 +604,69 @@ body {
 
 .inspector[hidden] {
   display: none;
+}
+
+/* Interactive 5-step guided tour (same bare hairline style as inspector) */
+.tour-card {
+  position: absolute;
+  top: calc(62px + env(safe-area-inset-top));
+  left: calc(18px + env(safe-area-inset-left));
+  z-index: 28;
+  width: min(352px, calc(100vw - 36px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  padding: 6px 12px 8px 14px;
+  border-left: 2px solid var(--rose);
+  background: radial-gradient(ellipse at 0% 45%, rgba(7, 9, 26, 0.88) 0%, rgba(7, 9, 26, 0.58) 70%, rgba(7, 9, 26, 0) 100%);
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  text-shadow: 0 1px 6px #050614, 0 0 14px #050614;
+}
+
+.tour-card[hidden] {
+  display: none;
+}
+
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-step {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--rose);
+}
+
+.tour-title {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.tour-body {
+  margin: 6px 0 0;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.tour-actions {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.app[data-high-contrast="true"] .tour-card {
+  background: rgba(5, 7, 20, 0.94);
+  padding: 10px 12px 10px 14px;
 }
 
 .inspector-top {
@@ -814,6 +888,32 @@ body {
   white-space: pre-wrap;
 }
 
+/* Keep subword pieces of the same word on one line */
+.story-word {
+  display: inline;
+  white-space: nowrap;
+}
+
+.story-again {
+  display: inline;
+  margin-left: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--warm);
+  cursor: pointer;
+  opacity: 0.85;
+  vertical-align: baseline;
+}
+
+.story-again:hover {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Clickable, focusable story words with ZERO button chrome */
 .story-tok {
   display: inline;
@@ -868,7 +968,8 @@ body {
   transition: border-color 180ms ease;
 }
 
-.prompt-form:focus-within {
+.prompt-form:focus-within,
+.prompt-form.is-tour-highlight {
   border-bottom-color: var(--rule-focus);
 }
 

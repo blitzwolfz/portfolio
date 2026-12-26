@@ -205,6 +205,7 @@ export class GalaxyLayout {
     this.gridMaxR = 2.35;
     this.bucketOffsets = null;
     this.bucketStars = null;
+    this._pickVisited = new Uint8Array(this.gridRings * this.gridSectors);
 
     this._buildGeometry();
   }
@@ -994,7 +995,8 @@ export class GalaxyLayout {
     const steps = 46;
     const dt = (t1 - t0) / steps;
 
-    const visited = new Uint8Array(rings * sectors);
+    const visited = this._pickVisited;
+    visited.fill(0);
     const candidateBuckets = [];
     for (let s = 0; s <= steps; s++) {
       const t = t0 + s * dt;

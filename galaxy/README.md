@@ -12,7 +12,9 @@ A small language model running locally in WebAssembly SIMD and rendered in WebGP
   - 260,032 real stars, zero decorative stars.
   - Grouped into 1,412 zoomable star systems: 512 center word systems, 40 attention heads, and 860 neurons (192 stars each), plus outer balance stars.
   - Click or tap any word in the story to inspect it and jump to its top neuron, turn on **Follow along** (`F`) to track the most active neuron, or zoom into any star system directly.
-  - Top-right **Options** menu includes **Follow along** (`F`), **Speed** (`0.5×`–`4×`, `,`/`.`), toggleable **Black hole** (`B`) with size controls, **Less motion** (`M`), **High contrast** with `+/−` star shapes (`H`), and **Read aloud** (`V`).
+  - Press `?` (or click the `?` icon) for a 5-step interactive guided tour.
+  - Top-right **Options** menu includes **How it works** (`?`), **Follow along** (`F`), **Speed** (`0.5×`–`4×`, `,`/`.`), toggleable **Black hole** (`B`) with size controls, **Less motion** (`M`), **High contrast** with `+/−` star shapes (`H`), and **Read aloud** (`V`).
+  - Sharing a custom prompt adds `?p=...` to the link so it opens with that opening line.
 - **Offline** (`sw.js`, `manifest.webmanifest`):
   - Service worker scoped to `./` (`/galaxy/`). Works offline after the first visit.
 

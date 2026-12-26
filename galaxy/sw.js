@@ -1,7 +1,8 @@
 // Offline Service Worker scoped strictly to /galaxy/
 // Network-first for HTML/CSS/JS (so reloads always get fresh code online, with offline fallback),
 // cache-first for immutable binary assets (model weights, tokenizer, wasm, icons).
-const CACHE_NAME = 'galaxy-v10';
+const CACHE_NAME = 'galaxy-v11';
+const NETWORK_TIMEOUT_MS = 3000;
 
 const PRECACHE_URLS = [
   './',
@@ -69,17 +70,29 @@ self.addEventListener('fetch', (event) => {
 
   if (isCodeOrDoc) {
     event.respondWith(
-      fetch(req)
-        .then((fresh) => {
-          if (fresh && fresh.ok && fresh.type === 'basic') {
-            const copy = fresh.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-          }
-          return fresh;
-        })
-        .catch(() =>
-          caches.match(req).then((cached) => cached || (req.mode === 'navigate' ? caches.match('./index.html') : new Response('Offline', { status: 503 })))
-        )
+      (() => {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), NETWORK_TIMEOUT_MS) : null;
+        return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
+          .then((fresh) => {
+            if (timer) clearTimeout(timer);
+            if (fresh && fresh.ok && fresh.type === 'basic') {
+              const copy = fresh.clone();
+              caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+            }
+            return fresh;
+          })
+          .catch(() => {
+            if (timer) clearTimeout(timer);
+            return caches.match(req).then(
+              (cached) =>
+                cached ||
+                (req.mode === 'navigate'
+                  ? caches.match('./index.html')
+                  : new Response('Offline', { status: 503 }))
+            );
+          });
+      })()
     );
     return;
   }

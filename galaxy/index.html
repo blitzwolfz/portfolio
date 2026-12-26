@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#07091a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,6 +105,23 @@
           </svg>
         </button>
         <button
+          id="btn-tour"
+          class="icon-btn"
+          type="button"
+          aria-label="How it works tour"
+          aria-pressed="false"
+          title="How it works (?)"
+        >
+          <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="5" y="2" width="6" height="2"></rect>
+            <rect x="4" y="4" width="2" height="2"></rect>
+            <rect x="10" y="4" width="2" height="3"></rect>
+            <rect x="8" y="7" width="2" height="2"></rect>
+            <rect x="7" y="8" width="2" height="2"></rect>
+            <rect x="7" y="12" width="2" height="2"></rect>
+          </svg>
+        </button>
+        <button
           id="btn-menu"
           class="icon-btn"
           type="button"
@@ -130,6 +147,14 @@
       </div>
 
       <div class="tools-group">
+        <button id="opt-tour" class="tool-row" type="button">
+          <span class="tool-label">
+            <span>How it works</span>
+            <span class="tool-sub">Quick 5-step guided tour <kbd>?</kbd></span>
+          </span>
+          <span class="tool-arrow" aria-hidden="true">→</span>
+        </button>
+
         <button id="opt-follow" class="tool-row" type="button" role="switch" aria-checked="false">
           <span class="tool-label">
             <span>Follow along</span>
@@ -201,7 +226,22 @@
         <div class="key-item"><kbd>Space</kbd><span>Pause</span></div>
         <div class="key-item"><kbd>R</kbd><span>Restart</span></div>
         <div class="key-item"><kbd>C</kbd><span>Reset view</span></div>
+        <div class="key-item"><kbd>?</kbd><span>Tour</span></div>
         <div class="key-item"><kbd>Esc</kbd><span>Close</span></div>
+      </div>
+    </aside>
+
+    <!-- Interactive 5-step guided tour (hairline marginalia, never blocks the galaxy) -->
+    <aside id="tour-card" class="tour-card" role="region" aria-label="Guided tour" hidden>
+      <div class="tour-head">
+        <span id="tour-step" class="tour-step">1 / 5</span>
+        <button id="tour-close" class="insp-close" type="button" aria-label="Close tour" title="Close (Esc)">×</button>
+      </div>
+      <h2 id="tour-title" class="tour-title"></h2>
+      <p id="tour-body" class="tour-body"></p>
+      <div class="tour-actions">
+        <button id="tour-prev" class="text-action text-action-muted" type="button">← Back</button>
+        <button id="tour-next" class="text-action" type="button">Next →</button>
       </div>
     </aside>
 

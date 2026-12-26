@@ -39,9 +39,11 @@ const dom = {
   btnRestart: document.getElementById('btn-restart'),
   btnRecenter: document.getElementById('btn-recenter'),
   btnShare: document.getElementById('btn-share'),
+  btnTour: document.getElementById('btn-tour'),
   btnMenu: document.getElementById('btn-menu'),
   toolsMenu: document.getElementById('tools-menu'),
   toolsClose: document.getElementById('tools-close'),
+  optTour: document.getElementById('opt-tour'),
   optFollow: document.getElementById('opt-follow'),
   optBlackhole: document.getElementById('opt-blackhole'),
   bhSizeRow: document.getElementById('bh-size-row'),
@@ -51,6 +53,13 @@ const dom = {
   optContrast: document.getElementById('opt-contrast'),
   optNarrate: document.getElementById('opt-narrate'),
   speedBtns: Array.from(document.querySelectorAll('.speed-btn')),
+  tourCard: document.getElementById('tour-card'),
+  tourStep: document.getElementById('tour-step'),
+  tourTitle: document.getElementById('tour-title'),
+  tourBody: document.getElementById('tour-body'),
+  tourPrev: document.getElementById('tour-prev'),
+  tourNext: document.getElementById('tour-next'),
+  tourClose: document.getElementById('tour-close'),
   hintLine: document.getElementById('hint-line'),
   hoverTip: document.getElementById('hover-tip'),
   hoverVal: document.getElementById('hover-val'),
@@ -102,6 +111,9 @@ const state = {
   speedMult: 1,
   menuOpen: false,
   detailsOpen: false,
+  tourActive: false,
+  tourIndex: 0,
+  tourOpenedBh: false,
 
   // Meaningful exploration: "Follow the thought" & clickable story words
   followThought: false,
@@ -114,7 +126,9 @@ const state = {
 
   started: false,
   generating: false,
+  storyEnded: false,
   storyTokens: [],
+  currentWordEl: null,
   pos: 0,
   currentToken: 1,
   pendingNextToken: -1,
@@ -296,7 +310,7 @@ function noteActivity(mode) {
   clearTimeout(state.idleTimer);
   state.idleTimer = setTimeout(() => {
     const typing = document.activeElement === dom.promptInput;
-    if (!typing && !state.bhHolding && !state.bhToggled && !state.menuOpen && state.selectedStarId < 0 && !state.highContrast) {
+    if (!typing && !state.bhHolding && !state.bhToggled && !state.menuOpen && !state.tourActive && state.selectedStarId < 0 && !state.highContrast) {
       dom.app.dataset.idle = 'true';
     }
   }, IDLE_FADE_MS);
@@ -334,7 +348,7 @@ function getHintText(key) {
 }
 
 function syncHintVisibility() {
-  const blocked = state.menuOpen || state.selectedStarId >= 0 || state.expandedSysId >= 0;
+  const blocked = state.menuOpen || state.tourActive || state.selectedStarId >= 0 || state.expandedSysId >= 0;
   if (blocked || !state.activeHintKey) {
     dom.hintLine.classList.remove('is-visible');
     dom.hintLine.hidden = true;
@@ -442,6 +456,133 @@ function adjustBlackHoleSize(delta) {
 }
 
 // ---------------------------------------------------------------------------
+// Interactive 5-Step Guided Tour
+// ---------------------------------------------------------------------------
+
+const TOUR_STEPS = [
+  {
+    title: 'What you are looking at',
+    body: 'Every star is one real number inside a small AI running in your browser. Warm stars are positive, cool stars are negative, and brighter stars matter more. Each word sends a wave of light from the center out to the edge.',
+    enter() {
+      if (state.tourOpenedBh) {
+        state.tourOpenedBh = false;
+        setAccessibleBlackHole(false);
+      }
+      dom.promptForm.classList.remove('is-tour-highlight');
+      if (!state.started && state.ready) startStory(dom.promptInput.value);
+      exitSystem(true);
+    },
+  },
+  {
+    title: 'Click any word',
+    body: 'Words live at the center of the galaxy. Click or tap any word in the story below to zoom into its stars, see which earlier words it looked back at, and jump to the neuron that shaped it most.',
+    enter() {
+      if (state.tourOpenedBh) {
+        state.tourOpenedBh = false;
+        setAccessibleBlackHole(false);
+      }
+      dom.promptForm.classList.remove('is-tour-highlight');
+      if (!state.started && state.ready) startStory(dom.promptInput.value);
+      const pickIdx = state.storyTokens.findIndex((t) => !t.isPrompt && t.text.trim().length >= 3);
+      const fallbackIdx = state.storyTokens.length > 0 ? state.storyTokens.length - 1 : -1;
+      const idx = pickIdx >= 0 ? pickIdx : fallbackIdx;
+      if (idx >= 0) {
+        exploreStoryWord(idx);
+      }
+    },
+  },
+  {
+    title: 'Inside a neuron',
+    body: 'Each bright cluster along the arms is a neuron — 192 stars spinning in three rings. The faster the rings spin and pulse, the harder that neuron is working right now. Zoom in anywhere, or press F to follow the most active one.',
+    enter() {
+      if (state.tourOpenedBh) {
+        state.tourOpenedBh = false;
+        setAccessibleBlackHole(false);
+      }
+      dom.promptForm.classList.remove('is-tour-highlight');
+      clearSelectedStoryWord();
+      if (layout && engine) {
+        if (state.topNeurons.length === 0) {
+          state.topNeurons = layout.getTopFiringNeurons(engine, 16);
+        }
+        const top = state.topNeurons[0];
+        if (top) expandSystem(top.sysId);
+      }
+    },
+  },
+  {
+    title: 'Break it with a black hole',
+    body: 'Press and hold anywhere (or press B) to open a black hole. Nearby stars get pulled in and their numbers are set to zero in the live AI, so the story drifts off track until you let go.',
+    enter() {
+      dom.promptForm.classList.remove('is-tour-highlight');
+      exitSystem(true);
+      if (!state.bhToggled) {
+        setAccessibleBlackHole(true);
+        state.tourOpenedBh = true;
+      }
+    },
+  },
+  {
+    title: 'Write your own',
+    body: 'Type any opening line at the bottom and press Enter to watch the AI continue it. Use Options in the top-right to change speed, turn on high-contrast +/− star shapes, or switch on less motion.',
+    enter() {
+      if (state.tourOpenedBh) {
+        state.tourOpenedBh = false;
+        setAccessibleBlackHole(false);
+      }
+      exitSystem(true);
+      dom.promptForm.classList.add('is-tour-highlight');
+    },
+  },
+];
+
+function startTour(stepIdx = 0) {
+  if (!state.ready) return;
+  if (state.menuOpen) setMenuOpen(false);
+  state.tourActive = true;
+  dom.btnTour.setAttribute('aria-pressed', 'true');
+  dom.tourCard.hidden = false;
+  dom.inspector.hidden = true;
+  syncHintVisibility();
+  goToTourStep(stepIdx);
+  dom.tourNext.focus();
+}
+
+function goToTourStep(idx) {
+  if (!state.tourActive) return;
+  const clamped = Math.max(0, Math.min(TOUR_STEPS.length - 1, idx));
+  state.tourIndex = clamped;
+  const step = TOUR_STEPS[clamped];
+
+  dom.tourStep.textContent = `${clamped + 1} / ${TOUR_STEPS.length}`;
+  dom.tourTitle.textContent = step.title;
+  dom.tourBody.textContent = step.body;
+  dom.tourPrev.hidden = clamped === 0;
+  dom.tourNext.textContent = clamped === TOUR_STEPS.length - 1 ? 'Done' : 'Next →';
+
+  step.enter();
+  // Keep inspector hidden while tour card occupies the top-left slot
+  dom.inspector.hidden = true;
+  syncHintVisibility();
+  announce(`Step ${clamped + 1} of ${TOUR_STEPS.length}: ${step.title}. ${step.body}`);
+}
+
+function endTour() {
+  if (!state.tourActive) return;
+  state.tourActive = false;
+  dom.btnTour.setAttribute('aria-pressed', 'false');
+  dom.tourCard.hidden = true;
+  dom.promptForm.classList.remove('is-tour-highlight');
+  if (state.tourOpenedBh) {
+    state.tourOpenedBh = false;
+    setAccessibleBlackHole(false);
+  }
+  updateInspectorUI();
+  syncHintVisibility();
+  announce('Tour closed.');
+}
+
+// ---------------------------------------------------------------------------
 // Star Inspection, Story-Word Exploration & Living Star Systems
 // ---------------------------------------------------------------------------
 
@@ -459,6 +600,11 @@ function clearSelectedStoryWord() {
 }
 
 function updateInspectorUI() {
+  if (state.tourActive) {
+    dom.inspector.hidden = true;
+    syncHintVisibility();
+    return;
+  }
   const hasStar = state.selectedStarId >= 0 && layout && engine;
   const inSystem = state.expandedSysId >= 0 && layout && engine;
 
@@ -939,6 +1085,8 @@ function startStory(promptStr) {
 
   clearSelectedStoryWord();
   state.storyTokens = [];
+  state.currentWordEl = null;
+  state.storyEnded = false;
   dom.storyText.textContent = '';
   dom.storyWrap.hidden = false;
   dom.tagline.classList.add('is-gone'); // Fade tagline cleanly out once story begins!
@@ -974,17 +1122,42 @@ function appendStoryToken(tokenId, text, isPrompt, isDamaged, topNeuronSysId, at
   const idx = state.storyTokens.length;
   const rimPos = computeRimPos(idx);
 
-  // Every story word is a clean, chromeless focusable button!
+  // Keep leading whitespace outside the button & wrap subword pieces of one word in a nowrap span
+  // so words like "plance" + "s" never split mid-word across two lines!
+  let labelText = text;
+  const wsMatch = text.match(/^\s+/);
+  if (wsMatch && wsMatch[0].length < text.length) {
+    dom.storyText.appendChild(document.createTextNode(wsMatch[0]));
+    labelText = text.slice(wsMatch[0].length);
+    const wordSpan = document.createElement('span');
+    wordSpan.className = 'story-word';
+    dom.storyText.appendChild(wordSpan);
+    state.currentWordEl = wordSpan;
+  } else if (wsMatch && wsMatch[0].length === text.length) {
+    state.currentWordEl = null;
+  } else if (!state.currentWordEl) {
+    const wordSpan = document.createElement('span');
+    wordSpan.className = 'story-word';
+    dom.storyText.appendChild(wordSpan);
+    state.currentWordEl = wordSpan;
+  }
+
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'story-tok' + (isPrompt ? ' is-prompt' : ' is-fresh') + (isDamaged ? ' is-damaged' : '');
-  btn.textContent = text;
-  btn.setAttribute('aria-label', `See star system for ${text.trim() || 'word'}`);
+  btn.textContent = labelText;
+  btn.setAttribute('aria-label', `See star system for ${labelText.trim() || 'word'}`);
   btn.addEventListener('click', () => {
     noteActivity();
+    if (state.tourActive) endTour();
     exploreStoryWord(idx);
   });
-  dom.storyText.appendChild(btn);
+
+  if (state.currentWordEl) {
+    state.currentWordEl.appendChild(btn);
+  } else {
+    dom.storyText.appendChild(btn);
+  }
 
   if (!isPrompt) {
     setTimeout(() => btn.classList.remove('is-fresh'), 950);
@@ -1018,16 +1191,33 @@ function appendStoryToken(tokenId, text, isPrompt, isDamaged, topNeuronSysId, at
   }
 }
 
+function markStoryEnded() {
+  if (state.storyEnded) return;
+  state.storyEnded = true;
+  state.generating = false;
+  state.waveActive = false;
+  renderer.updateAttentionArcs([], quality.current.arcSegments);
+  if (state.srPhraseBuffer.trim()) {
+    announce(state.srPhraseBuffer.trim());
+    state.srPhraseBuffer = '';
+  }
+  const againBtn = document.createElement('button');
+  againBtn.type = 'button';
+  againBtn.className = 'story-again';
+  againBtn.textContent = 'again ↺';
+  againBtn.setAttribute('aria-label', 'Write another story');
+  againBtn.addEventListener('click', () => {
+    noteActivity();
+    startStory(dom.promptInput.value);
+  });
+  dom.storyText.appendChild(againBtn);
+  dom.storyWrap.scrollTop = dom.storyWrap.scrollHeight;
+}
+
 function launchNextTokenWave() {
   if (!state.generating || !state.ready) return;
   if (state.pos >= engine.config.seqLen - 2 || state.generatedCount >= MAX_GEN_TOKENS) {
-    state.generating = false;
-    state.waveActive = false;
-    renderer.updateAttentionArcs([], quality.current.arcSegments);
-    if (state.srPhraseBuffer.trim()) {
-      announce(state.srPhraseBuffer.trim());
-      state.srPhraseBuffer = '';
-    }
+    markStoryEnded();
     return;
   }
 
@@ -1074,8 +1264,7 @@ function triggerWordCondensation() {
   const nextText = state.pendingNextText;
 
   if (nextTok === 1 || nextTok === 2) {
-    state.generating = false;
-    state.waveActive = false;
+    markStoryEnded();
     return;
   }
 
@@ -1235,7 +1424,14 @@ function setPaused(paused) {
 }
 
 async function shareGalaxy() {
-  const url = window.location.href;
+  const shareUrl = new URL(window.location.href);
+  const customPrompt = dom.promptInput.value.trim();
+  if (customPrompt && customPrompt !== 'Once upon a time') {
+    shareUrl.searchParams.set('p', customPrompt);
+  } else {
+    shareUrl.searchParams.delete('p');
+  }
+  const url = shareUrl.toString();
   const shareData = {
     title: 'Galaxy',
     text: 'Every star is a real number inside this AI.',
@@ -1288,6 +1484,7 @@ function wireControls() {
     e.preventDefault();
     dom.promptInput.blur();
     noteActivity();
+    if (state.tourActive) endTour();
     startStory(dom.promptInput.value);
   });
   dom.promptInput.addEventListener('focus', () => noteActivity());
@@ -1297,10 +1494,23 @@ function wireControls() {
   dom.btnRecenter.addEventListener('click', () => { noteActivity(); exitSystem(true); });
   dom.btnHome.addEventListener('click', () => { noteActivity(); exitSystem(true); selectStar(-1); });
   dom.btnShare.addEventListener('click', () => { noteActivity(); shareGalaxy(); });
+  dom.btnTour.addEventListener('click', () => {
+    noteActivity();
+    if (state.tourActive) endTour();
+    else startTour(0);
+  });
 
-  // Quiet Explore & Accessibility popover
+  // Options menu & Tour controls
   dom.btnMenu.addEventListener('click', () => { noteActivity(); setMenuOpen(!state.menuOpen); });
   dom.toolsClose.addEventListener('click', () => { noteActivity(); setMenuOpen(false); dom.btnMenu.focus(); });
+  dom.optTour.addEventListener('click', () => { noteActivity(); startTour(0); });
+  dom.tourClose.addEventListener('click', () => { noteActivity(); endTour(); });
+  dom.tourPrev.addEventListener('click', () => { noteActivity(); goToTourStep(state.tourIndex - 1); });
+  dom.tourNext.addEventListener('click', () => {
+    noteActivity();
+    if (state.tourIndex >= TOUR_STEPS.length - 1) endTour();
+    else goToTourStep(state.tourIndex + 1);
+  });
 
   dom.optFollow.addEventListener('click', () => {
     noteActivity();
@@ -1383,6 +1593,7 @@ function wireControls() {
     if (e.key === 'Escape') {
       if (typing) { dom.promptInput.blur(); return; }
       if (state.menuOpen) { setMenuOpen(false); dom.btnMenu.focus(); return; }
+      if (state.tourActive) { endTour(); return; }
       if (state.bhToggled) { setAccessibleBlackHole(false); return; }
       if (state.selectedStarId >= 0) {
         selectStar(-1);
@@ -1447,6 +1658,10 @@ function wireControls() {
     } else if (k === '.' || k === '>') {
       e.preventDefault();
       stepSpeed(+1);
+    } else if (k === '?') {
+      e.preventDefault();
+      if (state.tourActive) endTour();
+      else startTour(0);
     } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
       e.preventDefault();
       camera.orbitBy(0.16, 0);
@@ -1631,6 +1846,12 @@ function registerOfflineWorker() {
 }
 
 async function boot() {
+  // Pre-fill custom prompt from ?p=... when opening a shared link
+  const sharedPrompt = new URLSearchParams(window.location.search).get('p');
+  if (sharedPrompt && sharedPrompt.trim().length > 0) {
+    dom.promptInput.value = sharedPrompt.trim().slice(0, 240);
+  }
+
   registerOfflineWorker();
   applyComfortFlags();
 

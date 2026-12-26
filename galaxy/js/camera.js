@@ -38,6 +38,9 @@ export class GalaxyCamera {
     this.viewMatrix = new Float32Array(16);
     this.projMatrix = new Float32Array(16);
     this.vpMatrix = new Float32Array(16);
+    this.modelMatrix = new Float32Array(16);
+    this.modelMatrix[5] = 1;
+    this.modelMatrix[15] = 1;
     this.mvpMatrix = new Float32Array(16);
     this.invMvpMatrix = new Float32Array(16);
   }
@@ -155,12 +158,9 @@ export class GalaxyCamera {
     perspectiveZO(this.projMatrix, this.fov, this.aspect, this.near, this.far, this.ndcOffsetY);
     mat4Mul(this.vpMatrix, this.projMatrix, this.viewMatrix);
 
-    const model = new Float32Array([
-      ca, 0, -sa, 0,
-      0, 1, 0, 0,
-      sa, 0, ca, 0,
-      0, 0, 0, 1,
-    ]);
+    const model = this.modelMatrix;
+    model[0] = ca; model[2] = -sa;
+    model[8] = sa; model[10] = ca;
     mat4Mul(this.mvpMatrix, this.vpMatrix, model);
     mat4Invert(this.invMvpMatrix, this.mvpMatrix);
   }
