@@ -17,7 +17,8 @@ const MODEL_PATHS = {
   tokUrl: './assets/tok512.bin',
 };
 
-const MAX_GEN_TOKENS = 220;
+const MAX_GEN_TOKENS = 510; // Full stories260K context (seq_len=512); natural stories are ~300-440 tokens
+const SOFT_WRAP_MARGIN = 44; // Near the 512-token limit, finish cleanly at the next sentence end
 const AUTO_START_DELAY_MS = 2200;
 const IDLE_FADE_MS = 4600;
 const SPEED_LEVELS = [0.5, 1, 2, 4];
@@ -1197,6 +1198,13 @@ function markStoryEnded() {
   state.generating = false;
   state.waveActive = false;
   renderer.updateAttentionArcs([], quality.current.arcSegments);
+  for (let i = 0; i < state.storyTokens.length; i++) {
+    const tok = state.storyTokens[i];
+    if (tok.wasAttended) {
+      tok.wasAttended = false;
+      tok.el.classList.remove('is-attended');
+    }
+  }
   if (state.srPhraseBuffer.trim()) {
     announce(state.srPhraseBuffer.trim());
     state.srPhraseBuffer = '';
@@ -1212,6 +1220,33 @@ function markStoryEnded() {
   });
   dom.storyText.appendChild(againBtn);
   dom.storyWrap.scrollTop = dom.storyWrap.scrollHeight;
+  requestAnimationFrame(() => {
+    dom.storyWrap.scrollTop = dom.storyWrap.scrollHeight;
+  });
+}
+
+function sampleNextToken() {
+  const bhActive = (state.bhHolding || state.bhToggled) && state.bhZeroedCount > 0;
+  let tok = engine.sample(0.65, 0.9);
+  if (bhActive && (tok === 1 || tok === 2)) {
+    // Don't let zeroed weights prematurely kill the story mid-word while playing with a black hole
+    for (let tries = 0; tries < 6 && (tok === 1 || tok === 2); tries++) {
+      tok = engine.sample(0.85, 0.95);
+    }
+    if (tok === 1 || tok === 2) {
+      const probs = engine.getProbsView();
+      let bestId = 3;
+      let bestP = -1;
+      for (let i = 3; i < probs.length; i++) {
+        if (probs[i] > bestP) {
+          bestP = probs[i];
+          bestId = i;
+        }
+      }
+      tok = bestId;
+    }
+  }
+  return tok;
 }
 
 function launchNextTokenWave() {
@@ -1239,7 +1274,7 @@ function launchNextTokenWave() {
     refreshSystemPhysics();
   }
 
-  const nextTok = engine.sample(0.65, 0.9);
+  const nextTok = sampleNextToken();
   const nextText = nextTok === 1 ? '' : engine.decode(state.currentToken, nextTok);
 
   state.pendingNextToken = nextTok;
@@ -1299,6 +1334,14 @@ function triggerWordCondensation() {
   state.currentToken = nextTok;
   state.pos++;
   state.generatedCount++;
+
+  // If we're very close to the 512-token context limit, wrap up cleanly right after a sentence ends
+  if (
+    state.pos >= engine.config.seqLen - SOFT_WRAP_MARGIN &&
+    /[.!?]["'”’)]*$/.test(nextText.trim())
+  ) {
+    markStoryEnded();
+  }
 }
 
 /**

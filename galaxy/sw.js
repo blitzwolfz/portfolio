@@ -1,7 +1,7 @@
 // Offline Service Worker scoped strictly to /galaxy/
 // Network-first for HTML/CSS/JS (so reloads always get fresh code online, with offline fallback),
 // cache-first for immutable binary assets (model weights, tokenizer, wasm, icons).
-const CACHE_NAME = 'galaxy-v11';
+const CACHE_NAME = 'galaxy-v12';
 const NETWORK_TIMEOUT_MS = 3000;
 
 const PRECACHE_URLS = [
@@ -73,7 +73,7 @@ self.addEventListener('fetch', (event) => {
       (() => {
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), NETWORK_TIMEOUT_MS) : null;
-        return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
+        return fetch(req, ctrl ? { signal: ctrl.signal, cache: 'no-cache' } : { cache: 'no-cache' })
           .then((fresh) => {
             if (timer) clearTimeout(timer);
             if (fresh && fresh.ok && fresh.type === 'basic') {
