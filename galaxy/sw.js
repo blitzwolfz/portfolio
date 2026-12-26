@@ -1,7 +1,7 @@
 // Offline Service Worker scoped strictly to /galaxy/
 // Network-first for HTML/CSS/JS (so reloads always get fresh code online, with offline fallback),
 // cache-first for immutable binary assets (model weights, tokenizer, wasm, icons).
-const CACHE_NAME = 'galaxy-v12';
+const CACHE_NAME = 'galaxy-v13';
 const NETWORK_TIMEOUT_MS = 3000;
 
 const PRECACHE_URLS = [
@@ -31,7 +31,9 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) =>
+        cache.addAll(PRECACHE_URLS.map((u) => new Request(u, { cache: 'reload' })))
+      )
       .then(() => self.skipWaiting())
   );
 });

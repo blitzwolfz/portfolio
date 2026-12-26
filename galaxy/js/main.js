@@ -58,6 +58,7 @@ const dom = {
   tourStep: document.getElementById('tour-step'),
   tourTitle: document.getElementById('tour-title'),
   tourBody: document.getElementById('tour-body'),
+  tourLive: document.getElementById('tour-live'),
   tourPrev: document.getElementById('tour-prev'),
   tourNext: document.getElementById('tour-next'),
   tourClose: document.getElementById('tour-close'),
@@ -424,20 +425,21 @@ function setFollowThought(enabled) {
   }
 }
 
-function setAccessibleBlackHole(enabled) {
+function setAccessibleBlackHole(enabled, customPos = null, customRadius = 0.24) {
   if (!state.ready || !layout) return;
   state.bhToggled = enabled;
   applyComfortFlags();
   if (enabled) {
-    // Place black hole cleanly near active focal area (or main spiral arm in macro view)
-    if (state.expandedSysId >= 0) {
+    if (customPos) {
+      state.bhPos = [customPos[0], customPos[1], customPos[2]];
+    } else if (state.expandedSysId >= 0 && state.expandTarget > 0.5) {
       const c = layout.systems[state.expandedSysId].center;
       state.bhPos = [c[0], c[1], c[2]];
     } else {
       const { w, h } = getViewportSize();
       state.bhPos = camera.screenToDiskPoint(w * 0.54, h * 0.44, w, h, 0.9);
     }
-    state.bhRadius = Math.max(state.bhRadius, 0.24);
+    state.bhRadius = Math.max(state.bhRadius, customRadius);
     state.bhStrength = 1.0;
     if (!state.bhIndicesBuf) state.bhIndicesBuf = new Uint32Array(layout.totalStars);
     syncBlackHoleWeights(true);
@@ -460,6 +462,45 @@ function adjustBlackHoleSize(delta) {
 // Interactive 5-Step Guided Tour
 // ---------------------------------------------------------------------------
 
+function setTourLive(text) {
+  if (!dom.tourLive) return;
+  dom.tourLive.textContent = text || '';
+  dom.tourLive.hidden = !text;
+}
+
+function updateTourLiveReadout() {
+  if (!state.tourActive || !state.ready || !layout || !engine) return;
+  if (state.tourIndex === 1 && state.selectedStoryIdx >= 0) {
+    const tok = state.storyTokens[state.selectedStoryIdx];
+    if (tok) {
+      const word = tok.text.trim() || 'word';
+      const att = tok.attendedWords && tok.attendedWords.length > 0
+        ? ` · looked back at ${tok.attendedWords.map((w) => `“${w}”`).join(', ')}`
+        : '';
+      setTourLive(`Viewing “${word}”${att}`);
+      return;
+    }
+  }
+  if (state.tourIndex === 2 && state.expandedSysId >= 0) {
+    const title = layout.getSystemTitle(state.expandedSysId, engine);
+    const metric = state.livePhysics && state.livePhysics.metricLabel ? ` · ${state.livePhysics.metricLabel}` : '';
+    setTourLive(`${title}${metric}`);
+    return;
+  }
+  if (state.tourIndex === 3 && state.bhZeroedCount > 0) {
+    setTourLive(`Black hole active · ${state.bhZeroedCount.toLocaleString()} numbers turned off`);
+    return;
+  }
+  if (state.selectedStarId >= 0 && state.tourIndex === 0) {
+    const desc = layout.describeStar(state.selectedStarId, engine, null, false);
+    if (desc) {
+      setTourLive(`${formatSigned(desc.weight)} · ${desc.title}`);
+      return;
+    }
+  }
+  setTourLive('');
+}
+
 const TOUR_STEPS = [
   {
     title: 'What you are looking at',
@@ -470,8 +511,10 @@ const TOUR_STEPS = [
         setAccessibleBlackHole(false);
       }
       dom.promptForm.classList.remove('is-tour-highlight');
-      if (!state.started && state.ready) startStory(dom.promptInput.value);
+      if (state.paused) setPaused(false);
+      if (state.ready && (!state.started || state.storyEnded)) startStory(dom.promptInput.value);
       exitSystem(true);
+      setTourLive('');
     },
   },
   {
@@ -483,13 +526,14 @@ const TOUR_STEPS = [
         setAccessibleBlackHole(false);
       }
       dom.promptForm.classList.remove('is-tour-highlight');
-      if (!state.started && state.ready) startStory(dom.promptInput.value);
+      if (state.ready && (!state.started || state.storyEnded)) startStory(dom.promptInput.value);
       const pickIdx = state.storyTokens.findIndex((t) => !t.isPrompt && t.text.trim().length >= 3);
       const fallbackIdx = state.storyTokens.length > 0 ? state.storyTokens.length - 1 : -1;
       const idx = pickIdx >= 0 ? pickIdx : fallbackIdx;
       if (idx >= 0) {
         exploreStoryWord(idx);
       }
+      updateTourLiveReadout();
     },
   },
   {
@@ -502,6 +546,8 @@ const TOUR_STEPS = [
       }
       dom.promptForm.classList.remove('is-tour-highlight');
       clearSelectedStoryWord();
+      if (state.paused) setPaused(false);
+      if (state.ready && (!state.started || state.storyEnded)) startStory(dom.promptInput.value);
       if (layout && engine) {
         if (state.topNeurons.length === 0) {
           state.topNeurons = layout.getTopFiringNeurons(engine, 16);
@@ -509,6 +555,7 @@ const TOUR_STEPS = [
         const top = state.topNeurons[0];
         if (top) expandSystem(top.sysId);
       }
+      updateTourLiveReadout();
     },
   },
   {
@@ -517,10 +564,14 @@ const TOUR_STEPS = [
     enter() {
       dom.promptForm.classList.remove('is-tour-highlight');
       exitSystem(true);
-      if (!state.bhToggled) {
-        setAccessibleBlackHole(true);
+      if (state.paused) setPaused(false);
+      if (state.ready && (!state.started || state.storyEnded)) startStory(dom.promptInput.value);
+      if (state.ready && !state.bhToggled) {
+        // Place right on a bright main spiral arm so the distortion and story drift are immediately clear
+        setAccessibleBlackHole(true, [-0.28, 0.0, 0.22], 0.26);
         state.tourOpenedBh = true;
       }
+      updateTourLiveReadout();
     },
   },
   {
@@ -533,12 +584,12 @@ const TOUR_STEPS = [
       }
       exitSystem(true);
       dom.promptForm.classList.add('is-tour-highlight');
+      setTourLive('');
     },
   },
 ];
 
 function startTour(stepIdx = 0) {
-  if (!state.ready) return;
   if (state.menuOpen) setMenuOpen(false);
   state.tourActive = true;
   dom.btnTour.setAttribute('aria-pressed', 'true');
@@ -561,7 +612,11 @@ function goToTourStep(idx) {
   dom.tourPrev.hidden = clamped === 0;
   dom.tourNext.textContent = clamped === TOUR_STEPS.length - 1 ? 'Done' : 'Next →';
 
-  step.enter();
+  if (state.ready) {
+    step.enter();
+  } else {
+    setTourLive('Loading galaxy…');
+  }
   // Keep inspector hidden while tour card occupies the top-left slot
   dom.inspector.hidden = true;
   syncHintVisibility();
@@ -573,6 +628,7 @@ function endTour() {
   state.tourActive = false;
   dom.btnTour.setAttribute('aria-pressed', 'false');
   dom.tourCard.hidden = true;
+  setTourLive('');
   dom.promptForm.classList.remove('is-tour-highlight');
   if (state.tourOpenedBh) {
     state.tourOpenedBh = false;
@@ -603,6 +659,7 @@ function clearSelectedStoryWord() {
 function updateInspectorUI() {
   if (state.tourActive) {
     dom.inspector.hidden = true;
+    updateTourLiveReadout();
     syncHintVisibility();
     return;
   }
@@ -784,6 +841,7 @@ function exitSystem(alsoRecenter = true) {
   state.lastZoomTransitionTime = performance.now();
   dom.crumbSep.hidden = true;
   dom.crumbSystem.hidden = true;
+  dom.crumbSystem.textContent = '';
   if (alsoRecenter) {
     camera.recenter();
   } else {
@@ -964,6 +1022,12 @@ function updateLivingSystemPhysics(dt) {
 
 function startBlackHole(clientX, clientY) {
   if (!state.ready || !layout) return;
+  // If the guided tour opened a demo black hole, hand control seamlessly to the user's hold
+  if (state.tourOpenedBh) {
+    state.tourOpenedBh = false;
+    state.bhToggled = false;
+    applyComfortFlags();
+  }
   const { w, h } = getViewportSize();
   state.bhHolding = true;
   state.bhPos = camera.screenToDiskPoint(clientX, clientY, w, h, 1.12);
@@ -1023,6 +1087,7 @@ function syncBlackHoleWeights(force = false) {
   if (count > 0) {
     dom.bhCounter.textContent = `${count.toLocaleString()} off`;
   }
+  if (state.tourActive) updateTourLiveReadout();
 }
 
 // ---------------------------------------------------------------------------
@@ -1143,25 +1208,33 @@ function appendStoryToken(tokenId, text, isPrompt, isDamaged, topNeuronSysId, at
     state.currentWordEl = wordSpan;
   }
 
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'story-tok' + (isPrompt ? ' is-prompt' : ' is-fresh') + (isDamaged ? ' is-damaged' : '');
-  btn.textContent = labelText;
-  btn.setAttribute('aria-label', `See star system for ${labelText.trim() || 'word'}`);
-  btn.addEventListener('click', () => {
-    noteActivity();
-    if (state.tourActive) endTour();
-    exploreStoryWord(idx);
-  });
-
-  if (state.currentWordEl) {
-    state.currentWordEl.appendChild(btn);
+  // Pure whitespace tokens shouldn't become invisible clickable buttons
+  let el;
+  if (labelText.trim().length === 0) {
+    el = document.createElement('span');
+    el.textContent = labelText;
+    dom.storyText.appendChild(el);
   } else {
-    dom.storyText.appendChild(btn);
-  }
+    el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'story-tok' + (isPrompt ? ' is-prompt' : ' is-fresh') + (isDamaged ? ' is-damaged' : '');
+    el.textContent = labelText;
+    el.setAttribute('aria-label', `See star system for ${labelText.trim()}`);
+    el.addEventListener('click', () => {
+      noteActivity();
+      exploreStoryWord(idx);
+      if (state.tourActive) updateTourLiveReadout();
+    });
 
-  if (!isPrompt) {
-    setTimeout(() => btn.classList.remove('is-fresh'), 950);
+    if (state.currentWordEl) {
+      state.currentWordEl.appendChild(el);
+    } else {
+      dom.storyText.appendChild(el);
+    }
+
+    if (!isPrompt) {
+      setTimeout(() => el.classList.remove('is-fresh'), 950);
+    }
   }
 
   state.storyTokens.push({
@@ -1169,7 +1242,7 @@ function appendStoryToken(tokenId, text, isPrompt, isDamaged, topNeuronSysId, at
     text,
     isPrompt,
     rimPos,
-    el: btn,
+    el,
     damaged: isDamaged,
     topNeuronSysId,
     attendedWords,
@@ -2022,6 +2095,10 @@ async function boot() {
     renderer.uploadAllStars(layout);
     state.downloadFrac = 1.0;
     state.ready = true;
+
+    if (state.tourActive) {
+      goToTourStep(state.tourIndex);
+    }
 
     scheduleNextHint(2600);
 
